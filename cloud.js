@@ -5,9 +5,9 @@ const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cfg=window.PRODRILLOS;
 const client={auth:createAuthClient(cfg.authUrl)};
-const authKey='prodrillos-auth-session';
+const authKey='tournaments-auth-session';
 const savedAuth=()=>{try{return JSON.parse(sessionStorage.getItem(authKey)||'null');}catch{return null;}};
-let sessionToken=savedAuth()?.token||null,user=null,role='user',accountMode='user',competition=null,session=null,roster=[],leagueTeams=[],competitionRows=[],accessUsers=[],sessionRows=[],leagueConfiguration=null,connectionCode='',dirty=false,saving=false,newBowlerTarget=null,editingProfileId=null,currentTeamNumber=1;
+let sessionToken=savedAuth()?.token||null,user=null,role='user',accountMode='user',competition=null,session=null,roster=[],leagueTeams=[],competitionRows=[],accessUsers=[],sessionRows=[],leagueConfiguration=null,dirty=false,saving=false,newBowlerTarget=null,editingProfileId=null,currentTeamNumber=1;
 const teamDrafts=new Map();
 let removeLeagueLogo=false;
 const t=message=>window.LeagueI18n.t(message);
@@ -23,7 +23,7 @@ const fail=error=>{notice(error.message||String(error));};
 const run=fn=>async event=>{event?.preventDefault();try{await fn(event);}catch(error){fail(error);}};
 const hasAdminRole=()=>['manager','superadmin'].includes(role);
 const manager=()=>accountMode==='admin'&&!!competition?.can_manage;
-const adminLeagueViews=new Set(['league-calendar','league-finances','league-teams','league-integrations','league-setup']);
+const adminLeagueViews=new Set(['league-calendar','league-finances','league-teams','league-setup']);
 function updateAuth(){ $('btn-login').textContent=user?'My competitions':'Sign in';$('btn-logout').classList.toggle('hidden',!user); }
 async function activeToken(attempts=5){
   if(sessionToken)return sessionToken;
@@ -57,46 +57,47 @@ async function loadAccount(){
   if(!user.emailVerified){$('verify-form').classList.remove('hidden');throw Error('Verify your email before opening your competitions.');}
   const account=await api('/me');role=account.role;accountMode=hasAdminRole()?'admin':'user';
   $('account-panel').classList.add('hidden');$('account-name').textContent=user.email;
-  $('account-mode-wrap').classList.toggle('hidden',!hasAdminRole());$('account-mode').value=accountMode;
+
   await dashboard();
 }
 async function dashboard(){
   if(!canLeave())return;
   dirty=false;competition=null;session=null;
   $('competition-panel').classList.remove('hidden');$('session-panel').classList.add('hidden');$('tournament-workspace').classList.add('hidden');
-  competitionRows=await api('/competitions');renderCompetitions(competitionRows);
-  $('bowler-career').classList.toggle('hidden',accountMode!=='user');if(accountMode==='user')await loadCareerSummary();
+  competitionRows=(await api('/competitions')).filter(c=>c.owner_user_id===user.id);$('competition-search').value='';filterMine();
+
   $('create-competition-details').classList.toggle('hidden',!(hasAdminRole()&&accountMode==='admin'));
   $('superadmin-users').classList.toggle('hidden',!(role==='superadmin'&&accountMode==='admin'));
   if(role==='superadmin'&&accountMode==='admin')await loadUsers();
   const requested=new URLSearchParams(location.search).get('competition');
   if(requested){const row=competitionRows.find(c=>c.id===requested);if(row)await openCompetition(row);}
 }
-async function loadCareerSummary(){const data=await api('/league-career-summary');$('career-stats').innerHTML=[['League average',data.average||'—'],['League games',data.totalGames||0],['High HCP game',data.highGameHandicap||'—'],['High HCP series',data.highSeriesHandicap||'—']].map(([l,v])=>`<div class="stat-card"><span class="hint">${l}</span><strong>${v}</strong></div>`).join('');
- $('career-competitions').innerHTML=(data.competitions||[]).map(c=>`<article class="competition-card"><h3>${esc(c.name)}</h3><p>${esc(c.games)} games · ${esc(c.pinfall)} pins · ${esc(c.sessionsPlayed)} sessions</p><div class="field-grid"><div><span class="hint">Average</span><strong>${esc(c.average||'—')}</strong></div><div><span class="hint">High HCP game</span><strong>${esc(c.highGameHandicap||'—')}</strong></div><div><span class="hint">High HCP series</span><strong>${esc(c.highSeriesHandicap||'—')}</strong></div></div></article>`).join('')||'<p class="hint">Link your verified bowler profile inside a league to see your statistics here.</p>';}
+
+
 async function loadUsers(){accessUsers=await api('/users');renderUsers('');}
 function renderUsers(filter){
   const query=filter.trim().toLowerCase(),rows=accessUsers.filter(a=>!query||a.email.includes(query)).slice(0,30);
   $('admin-user-results').innerHTML=rows.map(a=>{
     const owner=a.role==='superadmin';
-    const assignments=a.role==='manager'?`<details><summary>Managed leagues (${(a.competition_ids||[]).length})</summary>${competitionRows.filter(c=>c.kind==='league').map(c=>`<label><input type="checkbox" data-assignment value="${esc(c.id)}" ${(a.competition_ids||[]).includes(c.id)?'checked':''}> ${esc(c.name)}</label>`).join('')}<button data-save-assignments>Save league access</button></details>`:'';
-    return `<div class="admin-user-row" data-access-user="${esc(a.id)}"><strong>${esc(a.email)}</strong><label>Account type<select data-access-role ${owner?'disabled':''}><option value="user" ${a.role==='user'?'selected':''}>User</option><option value="manager" ${a.role==='manager'?'selected':''}>Admin</option>${owner?'<option value="superadmin" selected>SuperAdmin</option>':''}</select></label>${owner?'<span class="hint">Protected owner</span>':'<button data-save-role>Save</button>'}${assignments}</div>`;
+
+    return `<div class="admin-user-row" data-access-user="${esc(a.id)}"><strong>${esc(a.email)}</strong><label>Account type<select data-access-role ${owner?'disabled':''}><option value="user" ${a.role==='user'?'selected':''}>User</option><option value="manager" ${a.role==='manager'?'selected':''}>Admin</option>${owner?'<option value="superadmin" selected>SuperAdmin</option>':''}</select></label>${owner?'<span class="hint">Protected owner</span>':'<button data-save-role>Save</button>'}</div>`;
   }).join('')||'<p class="hint">No registered users match this email.</p>';
 }
 function renderCompetitions(rows){
-  $('competition-list').innerHTML=rows.map(c=>`<article class="competition-card"><span class="eyebrow">${esc(c.kind)}</span><h3>${esc(c.name)}</h3><p>${[c.bowling_center,c.city,c.region,c.country].filter(Boolean).map(esc).join(' · ')}</p><button data-open-competition="${esc(c.id)}">Open competition</button></article>`).join('')||'<p class="hint">No competitions yet. Search by name or location to join one.</p>';
+  $('competition-list').innerHTML=rows.map(c=>`<article class="competition-card"><span class="eyebrow">${esc(c.kind)}</span><h3>${esc(c.name)}</h3><p>${[c.bowling_center,c.city,c.region,c.country].filter(Boolean).map(esc).join(' · ')}</p><button data-open-competition="${esc(c.id)}">Open competition</button></article>`).join('')||'<p class="hint">No competitions to show. Only competitions you create appear here.</p>';
   $('competition-list').querySelectorAll('[data-open-competition]').forEach(button=>button.onclick=run(async()=>{
-    let row=competitionRows.find(c=>c.id===button.dataset.openCompetition);
-    if(!row){await api('/memberships','POST',{competitionId:button.dataset.openCompetition});competitionRows=await api('/competitions');row=competitionRows.find(c=>c.id===button.dataset.openCompetition);}
-    if(!row)throw Error('Competition access is not available.');await openCompetition(row);
+    const row=competitionRows.find(c=>c.id===button.dataset.openCompetition);
+
+    await openCompetition(row);
   }));
 }
 async function loadRoster(){
   roster=await api('/league/roster'+query());
-  const eligible=roster.filter(p=>p.eligible);
-  $('claim-profile').innerHTML='<option value="">Choose your bowler name</option>'+eligible.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.linkedToMe?' · Linked':''}</option>`).join('');
+
+
 }
 async function openCompetition(row){
+  if(!row||row.owner_user_id!==user?.id)throw Error('Competition access is not available.');
   competition=row;session=null;leagueReport=null;sessionRows=[];dirty=false;
   $('competition-panel').classList.add('hidden');$('session-panel').classList.remove('hidden');$('tournament-workspace').classList.add('hidden');
   $('competition-name').textContent=row.name;$('competition-location').textContent=[row.bowling_center,row.city,row.region,row.country].filter(Boolean).join(' · ');
@@ -156,7 +157,7 @@ function renderBowlerOverview(){
   const panel=$('bowler-league-overview');
   panel.classList.toggle('hidden',!personal);
   $('league-stat-grid').classList.toggle('hidden',!!personal);
-  $('bowler-claim').classList.toggle('hidden',manager()||!leagueReport||!!personal);
+
   panel.innerHTML='';
   if(!personal)return;
 
@@ -230,7 +231,7 @@ async function loadSummary(){
   renderLeagueReport();
 }
 async function exportLeagueReport(weekly=false){
-  if(!competition||(!weekly&&!manager()))throw Error('Open a league you manage first.');
+  if(!competition||!manager())throw Error('Open a league you manage first.');
   const weekId=$('weekly-export-session').value;
   if(weekly&&!weekId)throw Error('Choose a session for weekly results.');
   if(dirty)throw Error('Save your changes before exporting.');
@@ -293,7 +294,7 @@ function fillLeagueForm(config){const form=$('league-configuration'),set=(name,v
  renderDivisionHandicaps(defaults);const amounts=new Map((defaults.sponsorships||[]).map(s=>[s.profileId,s.amountPerSession]));$('sponsorship-list').innerHTML=roster.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<label class="sponsor-row"><span>${esc(p.name)}</span><span>Amount per session<input data-sponsor-profile="${esc(p.id)}" type="number" min="0" step="0.01" value="${esc(amounts.get(p.id)||0)}"></span></label>`).join('')||'<p class="hint">Add bowlers to the shared roster to configure sponsorships.</p>';
 }
 function renderDivisionHandicaps(source=leagueConfiguration||{}){const names=splitNames($('league-configuration').elements.bowlerDivisions.value),global=source.handicap?.global||{percent:90,base:220,minHandicap:0,maxHandicap:300};$('division-handicap-rules').innerHTML=names.length?'<h4>Division-specific limits</h4>'+names.map(name=>{const key=btoa(unescape(encodeURIComponent(name))).replace(/=|\+|\//g,''),r=source.handicap?.divisions?.[name]||global,min=r.minHandicap??r.minAverage??0,max=r.maxHandicap??r.maxAverage??300;return `<div class="division-rule"><strong>${esc(name)}</strong><div class="field-grid"><label>%<input name="division-${key}-percent" type="number" min="0" max="100" value="${esc(r.percent)}"></label><label>Base<input name="division-${key}-base" type="number" min="0" max="300" value="${esc(r.base)}"></label><label>Min handicap<input name="division-${key}-min" type="number" min="0" max="300" value="${esc(min)}"></label><label>Max handicap<input name="division-${key}-max" type="number" min="0" max="300" value="${esc(max)}"></label></div></div>`;}).join(''):'';}
-async function loadConfiguration(){const data=await api('/league/configuration'+query());leagueConfiguration=data.configuration;if(!manager())return;connectionCode=data.connection_code||'';fillLeagueForm(leagueConfiguration);$('integration-code').textContent=connectionCode||'No connection code yet';}
+async function loadConfiguration(){const data=await api('/league/configuration'+query());leagueConfiguration=data.configuration;if(!manager())return;fillLeagueForm(leagueConfiguration);}
 async function loadTeams(){leagueTeams=await api('/league/teams'+query());teamDrafts.clear();if(!manager())return;currentTeamNumber=Math.min(currentTeamNumber,leagueConfiguration?.numberOfTeams||1);renderTeamSelector();if(leagueConfiguration)renderTeamEditor(currentTeamNumber);}
 function rosterSelect(selected=''){return '<option value="">Unassigned</option>'+roster.filter(p=>p.active).map(p=>`<option value="${esc(p.id)}" ${p.id===selected?'selected':''}>${esc(p.name)}</option>`).join('');}
 function refreshRosterSelects(){document.querySelectorAll('[data-player]').forEach(select=>{const selected=select.value;select.innerHTML=rosterSelect(selected);select.value=selected;});}
@@ -324,7 +325,7 @@ async function openSession(id){
   if(page)window.showPage(page);
   if(match){$('match-selector').value=match;renderScores();}
   const url=new URL(location.href);url.searchParams.set('competition',competition.id);url.searchParams.set('session',id);history.replaceState(null,'',url);
-  $('session-status').textContent=`${session.label} · ${String(session.session_date).slice(0,10)} · ${session.brackets_linked?'Linked bracket scores sync automatically.':'Cloud session'} · Saved revision ${session.revision}`;
+  $('session-status').textContent=`${session.label} · ${String(session.session_date).slice(0,10)} · Cloud session · Saved revision ${session.revision}`;
   renderStandings();notice('Session loaded from the cloud.');return true;
 }
 function renderStandings(){
@@ -379,11 +380,11 @@ function scoreSheetTeam(team,lane,totalGames){
     const playedHandicaps=scores.flatMap((score,i)=>score&&!score.is_blind?[handicaps[i]]:[]);
     const handicapLabel=new Set(playedHandicaps).size>1?playedHandicaps.join(' / '):playedHandicaps[0]??hcp;
     const cells=scores.map((score,i)=>{
-      const locked=session.brackets_linked&&score?.source==='brackets';
+
       const acceptsBlind=session.blindRule?.mode&&session.blindRule.mode!=='disabled'||score?.is_blind;
       const inputType=acceptsBlind?'type="text" maxlength="3"':'type="number" min="0" max="300" step="1"';
       const value=score?.is_blind?'B':score?.scratch??'';
-      return `<td><input aria-label="${esc(player.name)} game ${i+1}" data-score-profile="${esc(player.profileId)}" data-game="${i+1}" ${inputType} value="${esc(value)}" placeholder="—" ${locked?'disabled':''}>${score?.is_blind?`<small class="blind-pins">${esc(score.scratch)}</small>`:''}</td>`;
+      return `<td><input aria-label="${esc(player.name)} game ${i+1}" data-score-profile="${esc(player.profileId)}" data-game="${i+1}" ${inputType} value="${esc(value)}" placeholder="—" >${score?.is_blind?`<small class="blind-pins">${esc(score.scratch)}</small>`:''}</td>`;
     });
     return `<tr><td class="hcp-cell">${handicapLabel===null?'<span class="pending-hcp">Pending</span>':handicapLabel}</td><th>${esc(player.name)}${player.rosterRole==='substitute'?'<small>Substitute</small>':''}</th>${cells.join('')}<td class="series-hcp">${seriesHcp??'—'}</td></tr>`;
   }).join('');
@@ -519,26 +520,38 @@ async function importLegacy(data){
 }
 function exportSession(){
   if(!session)throw Error('Open a bowling session before exporting a backup.');
-  const backup={version:2,exportedAt:new Date().toISOString(),competition:{id:competition.id,name:competition.name},session:{id:session.id,label:session.label,date:String(session.session_date).slice(0,10),revision:session.revision,bracketsLinked:session.brackets_linked},state:session.state,games:session.games};
+  const backup={version:2,exportedAt:new Date().toISOString(),competition:{id:competition.id,name:competition.name},session:{id:session.id,label:session.label,date:String(session.session_date).slice(0,10),revision:session.revision},state:session.state,games:session.games};
   const url=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download=`${session.label.replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase()||'bowling-session'}-backup.json`;a.click();URL.revokeObjectURL(url);
 }
-async function signOut(){if(!canLeave())return;await client.auth.signOut();sessionStorage.removeItem(authKey);sessionToken=null;user=null;session=null;competition=null;dirty=false;updateAuth();['competition-panel','session-panel','tournament-workspace'].forEach(id=>$(id).classList.add('hidden'));$('account-panel').classList.remove('hidden');notice('Signed out.');}
+async function signOut(){if(!canLeave())return;await client.auth.signOut();sessionStorage.removeItem(authKey);competitionRows=[];accessUsers=[];leagueReport=null;$('competition-list').replaceChildren();sessionToken=null;user=null;session=null;competition=null;dirty=false;updateAuth();['competition-panel','session-panel','tournament-workspace'].forEach(id=>$(id).classList.add('hidden'));$('account-panel').classList.remove('hidden');notice('Signed out.');}
 window.TournamentCloud={notice,saveState,renderScores,commitScores,importLegacy,exportSession,
  rosterOptions:()=>'<option value="">Choose a registered bowler</option>'+roster.filter(p=>p.active).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(''),
  profileName:id=>roster.find(p=>p.id===id)?.name||'',
  accountAction:()=>user?run(dashboard)():$('account-panel').scrollIntoView({behavior:'smooth'}),signOut:()=>run(signOut)()};
 $('btn-logout').onclick=run(signOut);
-$('signin-form').onsubmit=run(async()=>{const response=await fetch(cfg.apiUrl+'/auth/sign-in',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:$('account-email').value.trim().toLowerCase(),password:$('account-password').value})}),data=await response.json();if(!response.ok)throw Error(data.error||'Could not sign in');sessionToken=data.token;user=data.user;sessionStorage.setItem(authKey,JSON.stringify({user,token:sessionToken}));$('account-password').value='';await loadAccount();});
-$('register-account').onclick=run(async()=>{if(!$('signin-form').reportValidity())return;const email=$('account-email').value.trim().toLowerCase();const {error}=await client.auth.signUp.email({email,password:$('account-password').value,name:email.split('@')[0]});if(error)throw error;$('account-password').value='';$('verify-form').classList.remove('hidden');notice('Check your email for a verification code. Existing Brackets users can sign in with their existing password.');});
+$('signin-form').onsubmit=run(async()=>{
+  const {data,error}=await client.auth.signIn.email({email:$('account-email').value.trim().toLowerCase(),password:$('account-password').value});
+  $('account-password').value='';
+  if(error||!data?.user)throw Error(error?.message||'Could not sign in');
+  sessionToken=data.token||null;
+  sessionStorage.removeItem(authKey);
+  await loadAccount();
+});
+$('register-account').onclick=run(async()=>{if(!$('signin-form').reportValidity())return;const email=$('account-email').value.trim().toLowerCase();const {error}=await client.auth.signUp.email({email,password:$('account-password').value,name:email.split('@')[0]});if(error)throw error;$('account-password').value='';$('verify-form').classList.remove('hidden');notice('Check your email for a verification code.');});
 $('verify-form').onsubmit=run(async()=>{const {error}=await client.auth.emailOtp.verifyEmail({email:$('account-email').value.trim().toLowerCase(),otp:$('verification-code').value.trim()});if(error)throw error;$('verify-form').classList.add('hidden');notice('Email verified. Sign in to continue.');});
 $('resend-code').onclick=run(async()=>{const {error}=await client.auth.sendVerificationEmail({email:$('account-email').value.trim().toLowerCase(),callbackURL:location.origin+location.pathname});if(error)throw error;notice('Verification code sent.');});
 $('back-competitions').onclick=run(dashboard);
-$('account-mode').onchange=run(async event=>{if(!canLeave()){event.target.value=accountMode;return;}accountMode=event.target.value;competition=null;session=null;dirty=false;await dashboard();notice(accountMode==='admin'?'Admin tools are active.':'Bowler mode is active. You can join leagues and link your bowler profile.');});
+
 $('admin-user-search').oninput=event=>renderUsers(event.target.value);
-$('admin-user-results').onclick=run(async event=>{const roleButton=event.target.closest('[data-save-role]'),assignmentButton=event.target.closest('[data-save-assignments]');if(!roleButton&&!assignmentButton)return;const row=event.target.closest('[data-access-user]');if(roleButton){await api('/users/role','POST',{userId:row.dataset.accessUser,role:row.querySelector('[data-access-role]').value});await loadUsers();notice('User account type saved.');}else{const competitionIds=[...row.querySelectorAll('[data-assignment]:checked')].map(x=>x.value);await api('/users/assignments','POST',{userId:row.dataset.accessUser,competitionIds});await loadUsers();notice('Managed leagues saved for this Admin.');}});
-$('search-competitions').onclick=run(async()=>renderCompetitions(await api('/directory?q='+encodeURIComponent($('competition-search').value))));
-$('create-competition').onsubmit=run(async event=>{const body=Object.fromEntries(new FormData(event.target));body.format='traditional';const result=await api('/competitions','POST',body);competitionRows=await api('/competitions');await openCompetition(competitionRows.find(c=>c.id===result.id));event.target.reset();});
+$('admin-user-results').onclick=run(async event=>{const roleButton=event.target.closest('[data-save-role]');if(!roleButton)return;const row=event.target.closest('[data-access-user]');if(roleButton){await api('/users/role','POST',{userId:row.dataset.accessUser,role:row.querySelector('[data-access-role]').value});await loadUsers();notice('User account type saved.');}});
+function filterMine(){
+  const term=$('competition-search').value.trim().toLocaleLowerCase();
+  renderCompetitions(competitionRows.filter(c=>[c.name,c.city,c.bowling_center].some(v=>v?.toLocaleLowerCase().includes(term))));
+}
+$('search-competitions').onclick=filterMine;
+$('competition-search').oninput=filterMine;
+$('create-competition').onsubmit=run(async event=>{const body=Object.fromEntries(new FormData(event.target));body.format='traditional';const result=await api('/competitions','POST',body);competitionRows=(await api('/competitions')).filter(c=>c.owner_user_id===user.id);await openCompetition(competitionRows.find(c=>c.id===result.id));event.target.reset();});
 $('create-session').onsubmit=run(async event=>{const result=await api('/league/sessions','POST',{competitionId:competition.id,...Object.fromEntries(new FormData(event.target))});await listSessions(result.id);await openSession(result.id);event.target.reset();});
 $('register-new-bowler').onclick=()=>openNewBowler();
 $('cancel-new-bowler').onclick=closeNewBowler;
@@ -556,7 +569,7 @@ $('edit-profile').onsubmit=run(async event=>{
   await loadSummary();
   notice('Bowler name updated.');
 });
-$('claim-bowler').onclick=run(async()=>{const profile=roster.find(p=>p.eligible&&p.id===$('claim-profile').value);if(!profile)throw Error('Choose your bowler name.');if(!localizedConfirm('Confirm that you are '+profile.name+'.'))return;await api('/league/claim','POST',{competitionId:competition.id,profileId:profile.id,confirm:true});await loadRoster();await loadSummary();notice('Your verified account is linked to this bowler.');});
+
 $('session-select').onchange=run(async event=>{if(event.target.value)await openSession(event.target.value);else $('tournament-workspace').classList.add('hidden');});
 $('export-league-standings').onclick=run(()=>exportLeagueReport());
 $('export-weekly-results').onclick=run(()=>exportLeagueReport(true));
@@ -584,7 +597,7 @@ $('position-round-list').addEventListener('change',event=>{const select=event.ta
 $('team-editor-select').onchange=event=>{rememberTeamDraft();currentTeamNumber=Number(event.target.value);renderTeamEditor(currentTeamNumber);};
 $('league-teams-form').addEventListener('input',()=>{const draft=readTeamCard();if(draft){teamDrafts.set(draft.teamNumber,draft);$('team-save-status').textContent=t('Unsaved changes for this team.');}});
 $('league-teams-form').onsubmit=run(async()=>{const team=readTeamCard();const saved=await api('/league/teams','POST',{competitionId:competition.id,team});leagueTeams=saved.teams;teamDrafts.delete(team.teamNumber);renderTeamSelector();renderTeamEditor(team.teamNumber);let generated=0;if(leagueConfiguration&&leagueTeams.length===leagueConfiguration.numberOfTeams&&!sessionRows.length){generated=(await api('/league/generate-schedule','POST',{competitionId:competition.id})).generated;await listSessions();}dirty=false;if(session&&!generated)await openSession(session.id);await loadSummary();await loadFinances();notice(generated?`Team ${team.teamNumber} saved. The complete ${generated}-session USBC calendar was generated automatically.`:`Team ${team.teamNumber} saved. ${saved.refreshedSessions||0} unscored sessions now use its latest roster; the schedule was not changed.`);});
-$('generate-integration-code').onclick=run(async()=>{if(!localizedConfirm('Create a new connection code for this league?'))return;const result=await api('/league/integration-code','POST',{competitionId:competition.id});connectionCode=result.connection_code;$('integration-code').textContent=connectionCode;notice('New Brackets league code created.');});
+
 $('league-calendar-list').addEventListener('change',run(async event=>{const input=event.target.closest('[data-session-date]');if(!input)return;await api('/league/session-date','POST',{competitionId:competition.id,sessionId:input.dataset.sessionDate,date:input.value});await listSessions();notice('Session date updated without changing its matchups.');}));
 $('league-calendar-list').addEventListener('change',run(async event=>{const select=event.target.closest('[data-session-type]');if(!select)return;await api('/league/session-type','POST',{competitionId:competition.id,sessionId:select.dataset.sessionType,type:select.value});await listSessions();notice('Session type and matchups updated.');}));
 function syncWeeklyWorkspace(){
@@ -625,6 +638,6 @@ $('tournament-workspace').addEventListener('click',event=>{
   if(event.target.closest('[data-review-match]'))void decideMatchReview(event);
 });
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
-// Refresh linked scores only when there are no local edits; never overwrite a form in use.
-setInterval(()=>{if(session?.brackets_linked&&!dirty&&!saving&&!document.hidden)void api('/league/session'+query()+'&session_id='+session.id).then(next=>{if(next.revision!==session.revision){session=next;renderStandings();void loadSummary().catch(fail);if($('match-selector').value)renderScores();$('session-status').textContent='Linked scores updated from Brackets · revision '+next.revision;}}).catch(fail);},30000);
+
+
 void loadAccount().catch(fail);

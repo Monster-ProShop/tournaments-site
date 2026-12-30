@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="league-i18n.js?v=weekly-handicap-only"></script>
+    <script src="league-i18n.js?v=private-desk-1"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tournaments by ProDrillOS</title>
@@ -119,24 +119,22 @@
 </section>
 <div id="cloud-notice" role="status" aria-live="polite"></div>
 <section id="account-panel" class="container account-panel">
- <div><p class="eyebrow">PRODRILLOS ACCOUNT</p><h2>Welcome to your tournament desk</h2><p>Sign in with your Brackets account, or create an account here. Your verified email connects your bowler profile across both sites.</p></div>
+ <div><p class="eyebrow">PRODRILLOS ACCOUNT</p><h2>Welcome to your tournament desk</h2><p>Sign in to Tournaments or create an account. Only you can see the competitions you create.</p></div>
  <form id="signin-form" class="cloud-form"><label>Email<input id="account-email" type="email" autocomplete="email" required></label><label>Password<input id="account-password" type="password" autocomplete="current-password" minlength="8" required></label><div class="action-row"><button type="submit" class="primary">Sign in</button><button type="button" id="register-account">Create account</button></div></form>
  <form id="verify-form" class="cloud-form hidden"><label>Email verification code<input id="verification-code" autocomplete="one-time-code" inputmode="numeric" required></label><button>Verify email</button><button type="button" id="resend-code">Resend code</button></form>
 </section>
 <section id="competition-panel" class="container hidden">
- <div class="panel-heading"><div><p class="eyebrow">YOUR COMPETITIONS</p><h2>Leagues & tournaments</h2></div><div class="account-controls"><span id="account-name"></span><label id="account-mode-wrap" class="hidden">Use account as<select id="account-mode"><option value="admin">Admin</option><option value="user">Bowler</option></select></label></div></div>
- <section id="bowler-career" class="hidden"><h3>My Bowling Dashboard</h3><div id="career-stats" class="stat-grid"></div><div id="career-competitions" class="competition-list"></div></section>
- <div class="cloud-form"><label>Find a competition<input id="competition-search" type="search" placeholder="Name, city or bowling center"></label><button id="search-competitions">Search</button></div><div id="competition-list" class="competition-list"></div>
+ <div class="panel-heading"><div><p class="eyebrow">YOUR COMPETITIONS</p><h2>Leagues & tournaments</h2></div><div class="account-controls"><span id="account-name"></span></div></div>
+ <div class="cloud-form"><label>Search my competitions<input id="competition-search" type="search" placeholder="Name, city or bowling center"></label><button id="search-competitions">Search</button></div><div id="competition-list" class="competition-list"></div>
  <details id="create-competition-details" class="hidden"><summary>Create a league or tournament</summary><form id="create-competition" class="cloud-form field-grid"><label>Name<input name="name" required maxlength="120"></label><label>Type<select name="kind"><option value="league">League</option><option value="tournament">Tournament</option></select></label><label>Country<input name="country" required></label><label>State / region<input name="region" required></label><label>City<input name="city" required></label><label>Bowling center<input name="bowlingCenter" required></label><button class="primary">Create competition</button></form></details>
- <section id="superadmin-users" class="hidden admin-users"><p class="eyebrow">SUPERADMIN</p><h3>Registered user access</h3><p class="hint">Set registered accounts as Admin or User. Admins can switch to Bowler mode when they participate in a league.</p><label>Find user by email<input id="admin-user-search" type="search" autocomplete="off" placeholder="Search registered email"></label><div id="admin-user-results"></div></section>
+ <section id="superadmin-users" class="hidden admin-users"><p class="eyebrow">SUPERADMIN</p><h3>Registered user access</h3><p class="hint">Admins can create competitions and manage their own leagues.</p><label>Find user by email<input id="admin-user-search" type="search" autocomplete="off" placeholder="Search registered email"></label><div id="admin-user-results"></div></section>
 </section>
 <section id="session-panel" class="container hidden">
  <div class="panel-heading"><div><p id="competition-location" class="eyebrow"></p><h2 id="competition-name"></h2></div><button id="back-competitions">All competitions</button></div>
- <div class="league-tabs" role="tablist"><button class="active" data-league-view="league-home">Overview</button><button data-league-view="league-team-standings">Team Standings</button><button data-league-view="league-bowler-standings">Bowler Standings</button><button data-league-view="league-honor-scores">Honor Scores</button><button data-league-view="league-calendar">Calendar</button><button data-league-view="league-finances">Finances</button><button id="league-teams-tab" data-league-view="league-teams">Teams & Rosters</button><button id="league-integrations-tab" data-league-view="league-integrations">Integrations</button><button id="league-setup-tab" data-league-view="league-setup">League Setup</button></div>
+ <div class="league-tabs" role="tablist"><button class="active" data-league-view="league-home">Overview</button><button data-league-view="league-team-standings">Team Standings</button><button data-league-view="league-bowler-standings">Bowler Standings</button><button data-league-view="league-honor-scores">Honor Scores</button><button data-league-view="league-calendar">Calendar</button><button data-league-view="league-finances">Finances</button><button id="league-teams-tab" data-league-view="league-teams">Teams & Rosters</button><button id="league-setup-tab" data-league-view="league-setup">League Setup</button></div>
  <section id="league-home" class="league-view">
   <div class="stat-grid" id="league-stat-grid"></div>
   <div id="bowler-league-overview" class="hidden"></div>
-  <div id="bowler-claim" class="hidden cloud-form"><label>Your bowler profile<select id="claim-profile"></select></label><button id="claim-bowler">Confirm my bowler profile</button></div>
   <div id="weekly-admin-overview" class="hidden"><div class="action-row"><label>Bowling session<select id="session-select"><option value="">Choose a session</option></select></label><button id="refresh-session">Refresh scores</button></div><p id="session-status" class="hint"></p></div>
   <section id="played-league-sessions" class="hidden" aria-labelledby="played-sessions-title">
     <h3 id="played-sessions-title">Played sessions</h3><div id="played-session-list"></div>
@@ -158,7 +156,6 @@
   <div id="edit-bowler-panel" class="new-bowler-panel hidden"><div><h4>Edit bowler name</h4><p class="hint">This corrects the displayed name while preserving the bowler's shared ID and linked account.</p></div><form id="edit-profile" class="new-bowler-form"><label>Preferred bowler name<input name="name" required maxlength="120" autocomplete="off"></label><button class="primary">Save bowler name</button><button id="cancel-edit-bowler" type="button">Cancel</button></form></div>
   <form id="league-teams-form"><div id="league-team-editor"></div><button class="primary hidden" id="save-league-teams">Save this team</button></form>
  </section>
- <section id="league-integrations" class="league-view hidden"><h3>Brackets Integration</h3><p>Use this code in Brackets to connect the same league roster, bowler IDs, handicaps, and bowling session.</p><div class="integration-code" id="integration-code">No connection code yet</div><br><button id="generate-integration-code">Create / Replace League Code</button><p class="hint">Replacing the code prevents new connections using the previous code. Existing score history is retained.</p></section>
  <section id="league-setup" class="league-view hidden"><h3>Configure League</h3><p class="hint">Use Regenerate Calendar to apply schedule changes to an existing unscored calendar.</p>
   <form id="league-configuration" class="league-form">
    <details class="setup-disclosure"><summary>League logo</summary>
@@ -706,8 +703,8 @@ window.TournamentManager = {
         showPage
     };
 </script>
-<script src="portal-config.js?v=20261009-8"></script>
-<script type="module" src="cloud.js?v=hide-blind-individual-results"></script>
+<script src="portal-config.js?v=private-desk-1"></script>
+<script type="module" src="cloud.js?v=private-desk-1"></script>
 </body>
 </html>
 
