@@ -43,28 +43,69 @@ async function activeToken(attempts=5){
   if(sessionToken)return sessionToken;
   throw lastError||Error('Please sign in again. Your current edits have not been saved.');
 }
-async function api(path,method='GET',body){
+async function api(path,method='GET',body,retry=true){
   const token=await activeToken();
   const response=await fetch(cfg.apiUrl+path,{method,headers:{'content-type':'application/json',authorization:'Bearer '+token},...(body?{body:JSON.stringify(body)}:{})});
-  const data=await response.json();if(!response.ok)throw Error(window.LeagueI18n.error(data.error||'Could not complete the request'));return data;
+  if(response.status===401&&retry&&user&&path!=='/me'){
+    const next=(await client.auth.getSession()).data;
+    if(next?.user?.id===user?.id&&next?.session?.token&&next.session.token!==token){
+      sessionToken=next.session.token;
+      sessionStorage.setItem(authKey,JSON.stringify({user,token:sessionToken}));
+      return api(path,method,body,false);
+    }
+  }
+  const data=await response.json();if(!response.ok)throw Object.assign(Error(window.LeagueI18n.error(data.error||'Could not complete the request')),{status:response.status});return data;
 }
 const query=()=>'?competition_id='+encodeURIComponent(competition.id);
 const sessionBody=extra=>({competitionId:competition.id,sessionId:session.id,revision:session.revision,...extra});
 function canLeave(){return !dirty||localizedConfirm('There are unsaved edits. Discard them and continue?');}
-async function loadAccount(){
-  const auth=await client.auth.getSession(),saved=savedAuth();user=auth.data?.user||saved?.user||null;sessionToken=auth.data?.session?.token||sessionToken||saved?.token||null;if(user&&sessionToken)sessionStorage.setItem(authKey,JSON.stringify({user,token:sessionToken}));updateAuth();
-  if(!user){$('account-panel').classList.remove('hidden');return;}
-  if(!user.emailVerified){$('verify-form').classList.remove('hidden');throw Error('Verify your email before opening your competitions.');}
-  const account=await api('/me');role=account.role;accountMode=hasAdminRole()?'admin':'user';
+async function loadAccount(fresh=null){
+  const saved=fresh||savedAuth();
+  let auth;
+  try{auth=await client.auth.getSession();}catch(error){if(!saved?.token)throw error;}
+  const current=auth?.data;
+  const candidate=fresh?.user||current?.user||saved?.user;
+  user=null;
+  updateAuth();
+  if(!candidate){$('account-panel').classList.remove('hidden');return;}
+  if(!candidate.emailVerified){$('verify-form').classList.remove('hidden');throw Error('Verify your email before opening your competitions.');}
+  const tokens=[...new Set([current?.user?.id===candidate.id&&current.session?.token,
+    saved?.user?.id===candidate.id&&saved.token].filter(Boolean))];
+  let account;
+  for(const token of [...tokens,null]){
+    sessionToken=token;
+    try{
+      const verified=await api('/me');
+      if(verified.id===candidate.id){account=verified;break;}
+    }catch(error){
+      if(error.status!==401 && token)throw error;
+    }
+  }
+  if(!account){
+    sessionToken=null;
+    sessionStorage.removeItem(authKey);
+    $('account-panel').classList.remove('hidden');
+    throw Error('Please sign in again.');
+  }
+  user={...candidate,email:account.email};
+  sessionStorage.setItem(authKey,JSON.stringify({user,token:sessionToken}));
+  role=account.role;accountMode=hasAdminRole()?'admin':'user';
+  updateAuth();
+  $('cloud-notice').textContent='';
+  $('verify-form').classList.add('hidden');
   $('account-panel').classList.add('hidden');$('account-name').textContent=user.email;
-
   await dashboard();
 }
 async function dashboard(){
-  if(!canLeave())return;
+  if(!user||!canLeave())return;
+  const owner=user.id;
+  const rows=await api('/competitions');
+  if(user?.id!==owner)return;
+  $('account-panel').classList.add('hidden');
+  $('cloud-notice').textContent='';
   dirty=false;competition=null;session=null;
   $('competition-panel').classList.remove('hidden');$('session-panel').classList.add('hidden');$('tournament-workspace').classList.add('hidden');
-  competitionRows=(await api('/competitions')).filter(c=>c.owner_user_id===user.id);$('competition-search').value='';filterMine();
+  competitionRows=rows.filter(c=>c.owner_user_id===owner);$('competition-search').value='';filterMine();
 
   $('create-competition-details').classList.toggle('hidden',!(hasAdminRole()&&accountMode==='admin'));
   $('superadmin-users').classList.toggle('hidden',!(role==='superadmin'&&accountMode==='admin'));
@@ -531,12 +572,11 @@ window.TournamentCloud={notice,saveState,renderScores,commitScores,importLegacy,
  accountAction:()=>user?run(dashboard)():$('account-panel').scrollIntoView({behavior:'smooth'}),signOut:()=>run(signOut)()};
 $('btn-logout').onclick=run(signOut);
 $('signin-form').onsubmit=run(async()=>{
+  await initialAccount;
   const {data,error}=await client.auth.signIn.email({email:$('account-email').value.trim().toLowerCase(),password:$('account-password').value});
   $('account-password').value='';
   if(error||!data?.user)throw Error(error?.message||'Could not sign in');
-  sessionToken=data.token||null;
-  sessionStorage.setItem(authKey,JSON.stringify({user:data.user,token:sessionToken}));
-  await loadAccount();
+  await loadAccount(data);
 });
 $('register-account').onclick=run(async()=>{if(!$('signin-form').reportValidity())return;const email=$('account-email').value.trim().toLowerCase();const {error}=await client.auth.signUp.email({email,password:$('account-password').value,name:email.split('@')[0]});if(error)throw error;$('account-password').value='';$('verify-form').classList.remove('hidden');notice('Check your email for a verification code.');});
 $('verify-form').onsubmit=run(async()=>{const {error}=await client.auth.emailOtp.verifyEmail({email:$('account-email').value.trim().toLowerCase(),otp:$('verification-code').value.trim()});if(error)throw error;$('verify-form').classList.add('hidden');notice('Email verified. Sign in to continue.');});
@@ -640,4 +680,4 @@ $('tournament-workspace').addEventListener('click',event=>{
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
 
 
-void loadAccount().catch(fail);
+const initialAccount=loadAccount().catch(fail);
