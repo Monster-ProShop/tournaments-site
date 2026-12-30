@@ -535,7 +535,7 @@ $('signin-form').onsubmit=run(async()=>{
   $('account-password').value='';
   if(error||!data?.user)throw Error(error?.message||'Could not sign in');
   sessionToken=data.token||null;
-  sessionStorage.removeItem(authKey);
+  sessionStorage.setItem(authKey,JSON.stringify({user:data.user,token:sessionToken}));
   await loadAccount();
 });
 $('register-account').onclick=run(async()=>{if(!$('signin-form').reportValidity())return;const email=$('account-email').value.trim().toLowerCase();const {error}=await client.auth.signUp.email({email,password:$('account-password').value,name:email.split('@')[0]});if(error)throw error;$('account-password').value='';$('verify-form').classList.remove('hidden');notice('Check your email for a verification code.');});
